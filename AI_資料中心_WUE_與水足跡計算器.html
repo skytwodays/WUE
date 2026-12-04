@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 資料中心 (AIDC) WUE 與水足跡互動計算器</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts: Inter 與 Noto Sans TC -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    /* 自訂滑桿樣式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #cbd5e1;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #0284c7;
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #0369a1;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-gradient-to-r from-slate-900 via-sky-950 to-teal-950 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-300">
+            <!-- 水滴與電路圖示 SVG -->
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+            </svg>
+          </span>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight">AI 資料中心 WUE 與水足跡計算器</h1>
+        </div>
+        <p class="text-xs sm:text-sm text-sky-200/80 mt-1">量化濃縮倍數 (CoC)、現場直接冷卻耗水與發電端間接水足跡轉移效應</p>
+      </div>
+      <div class="flex items-center gap-2 text-xs bg-white/10 px-3 py-1.5 rounded-lg border border-white/10 self-start sm:self-auto">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>基準模型：The Green Grid / ASHRAE / LBNL</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 全域訊息提示框 (替代 alert) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-2 opacity-0">
+    <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-center gap-2.5 text-sm">
+      <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+      </svg>
+      <span id="toast-msg">操作完成</span>
+    </div>
+  </div>
+
+  <!-- 主要內容區 -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- 頂部：預設水源快速模板區 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <h2 class="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path>
+          </svg>
+          快速套用預設水源參數（點擊一鍵帶入，可再自由微調）
+        </h2>
+        <span class="text-xs text-slate-500">目前方案名稱：<strong id="current-preset-label" class="text-sky-700">自來水（標準基準）</strong></span>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <button type="button" onclick="applyPreset('tap')" id="btn-preset-tap"
+          class="preset-btn text-left p-3 rounded-xl border-2 border-sky-600 bg-sky-50/70 hover:bg-sky-50 transition-all">
+          <div class="font-semibold text-sm text-slate-900">1. 自來水 (基準)</div>
+          <div class="text-xs text-slate-600 mt-0.5">CoC: 5.0 | 0.31 kWh/m³</div>
+        </button>
+
+        <button type="button" onclick="applyPreset('rain')" id="btn-preset-rain"
+          class="preset-btn text-left p-3 rounded-xl border border-slate-200 bg-white hover:border-sky-400 hover:bg-slate-50 transition-all">
+          <div class="font-semibold text-sm text-slate-900">2. 雨水回收</div>
+          <div class="text-xs text-slate-600 mt-0.5">CoC: 10.0 | 0.15 kWh/m³</div>
+        </button>
+
+        <button type="button" onclick="applyPreset('ground')" id="btn-preset-ground"
+          class="preset-btn text-left p-3 rounded-xl border border-slate-200 bg-white hover:border-sky-400 hover:bg-slate-50 transition-all">
+          <div class="font-semibold text-sm text-slate-900">3. 地下水</div>
+          <div class="text-xs text-slate-600 mt-0.5">CoC: 3.0 | 0.50 kWh/m³</div>
+        </button>
+
+        <button type="button" onclick="applyPreset('reclaimed_no_ro')" id="btn-preset-reclaimed_no_ro"
+          class="preset-btn text-left p-3 rounded-xl border border-slate-200 bg-white hover:border-sky-400 hover:bg-slate-50 transition-all">
+          <div class="font-semibold text-sm text-slate-900">4A. 再生水 (無RO)</div>
+          <div class="text-xs text-slate-600 mt-0.5">CoC: 2.5 | 0.40 kWh/m³</div>
+        </button>
+
+        <button type="button" onclick="applyPreset('reclaimed_ro')" id="btn-preset-reclaimed_ro"
+          class="preset-btn text-left p-3 rounded-xl border border-slate-200 bg-white hover:border-sky-400 hover:bg-slate-50 transition-all col-span-2 sm:col-span-1">
+          <div class="font-semibold text-sm text-slate-900">4B. 再生水 (高壓RO)</div>
+          <div class="text-xs text-slate-600 mt-0.5">CoC: 7.0 | 2.50 kWh/m³</div>
+        </button>
+      </div>
+    </section>
+
+    <!-- 中間雙欄：左側輸入參數區 + 右側結果與圖表儀表板 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- 左側欄位：參數控制面板 (5 欄) -->
+      <div class="lg:col-span-5 space-y-5">
+
+        <!-- 卡片 1：水質與設備核心參數 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-5">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 class="font-bold text-slate-800 text-base">輸入與調整工程參數</h2>
+            <button type="button" onclick="resetDefaults()" class="text-xs text-sky-600 hover:text-sky-800 font-medium underline">重設預設值</button>
+          </div>
+
+          <!-- 核心參數：濃縮倍數 CoC -->
+          <div class="bg-sky-50/70 border border-sky-200/80 rounded-xl p-4">
+            <div class="flex items-center justify-between mb-2">
+              <label for="input-coc" class="text-sm font-bold text-sky-950">
+                濃縮倍數 (CoC)
+              </label>
+              <div class="flex items-center gap-1.5">
+                <input type="number" id="input-coc" value="5" min="1.2" max="25" step="0.1"
+                  class="w-20 text-right font-bold text-sky-700 bg-white border border-sky-300 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <span class="text-xs font-medium text-sky-800">倍</span>
+              </div>
+            </div>
+            <input type="range" id="slider-coc" value="5" min="1.5" max="20" step="0.1" class="w-full my-1">
+            <div class="flex justify-between text-[11px] text-slate-500 mt-1">
+              <span>1.5x (高排污)</span>
+              <span>5.0x (自來水基準)</span>
+              <span>10x+ (純水/雨水)</span>
+            </div>
+          </div>
+
+          <!-- IT 設備全年總用電量 E_IT -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="input-eit" class="text-sm font-semibold text-slate-700">IT 設備全年用電量 (E<sub>IT</sub>)</label>
+              <div class="flex gap-1">
+                <button type="button" onclick="setScale(10)" class="text-[11px] px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium">10 MW</button>
+                <button type="button" onclick="setScale(200)" class="text-[11px] px-2 py-0.5 rounded bg-sky-100 hover:bg-sky-200 text-sky-800 font-medium">200 MW</button>
+              </div>
+            </div>
+            <div class="relative">
+              <input type="number" id="input-eit" value="1752000000" min="1000" step="100000"
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 pr-14 text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <span class="absolute right-3.5 top-2 text-xs font-medium text-slate-500">kWh</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">等效連續 IT 負載功率：<strong id="display-mw" class="text-slate-700">200.00 MW</strong>（全年 8,760 小時）</p>
+          </div>
+
+          <!-- 單位水處理能耗 & 冷卻基準蒸發率 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="input-treat" class="block text-xs font-semibold text-slate-700 mb-1">單位水處理能耗</label>
+              <div class="relative">
+                <input type="number" id="input-treat" value="0.31" min="0" max="15" step="0.01"
+                  class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 pr-16 text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <span class="absolute right-2.5 top-2.5 text-[11px] text-slate-500">kWh/m³</span>
+              </div>
+            </div>
+
+            <div>
+              <label for="input-evap" class="block text-xs font-semibold text-slate-700 mb-1">基準蒸發率 (e)</label>
+              <div class="relative">
+                <input type="number" id="input-evap" value="1.20" min="0.1" max="5" step="0.05"
+                  class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 pr-16 text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <span class="absolute right-2.5 top-2.5 text-[11px] text-slate-500">L/kWh</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 基準 PUE & 電網發電水強度 EWIF -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="input-pue" class="block text-xs font-semibold text-slate-700 mb-1">基準 PUE (無水處理)</label>
+              <div class="relative">
+                <input type="number" id="input-pue" value="1.20" min="1.00" max="3.00" step="0.01"
+                  class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 pr-10 text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <span class="absolute right-3 top-2.5 text-[11px] text-slate-500">倍</span>
+              </div>
+            </div>
+
+            <div>
+              <label for="input-ewif" class="block text-xs font-semibold text-slate-700 mb-1">電網水強度 (EWIF)</label>
+              <div class="relative">
+                <input type="number" id="input-ewif" value="2.00" min="0" max="10" step="0.05"
+                  class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 pr-16 text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <span class="absolute right-2.5 top-2.5 text-[11px] text-slate-500">L/kWh</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 卡片 2：發電端間接耗水計算口徑選擇 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+          <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            選擇「發電端間接耗水 (WUE<sub>indirect</sub>)」計算口徑
+          </h3>
+
+          <div class="space-y-2 text-xs">
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-sky-200 bg-sky-50/50 cursor-pointer hover:bg-sky-50 transition-colors">
+              <input type="radio" name="scope" value="A" checked class="mt-0.5 text-sky-600 focus:ring-sky-500">
+              <div>
+                <div class="font-bold text-slate-900">口徑 A：僅計「水處理額外用電」（預設推薦）</div>
+                <div class="text-slate-600 mt-0.5">僅計算水處理系統耗電（E<sub>treat</sub>）在電廠產生的間接耗水，排除 IT 運算與基礎冷卻用電，最純粹反映不同水源處理能耗的影響。</div>
+              </div>
+            </label>
+
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors">
+              <input type="radio" name="scope" value="B" class="mt-0.5 text-sky-600 focus:ring-sky-500">
+              <div>
+                <div class="font-bold text-slate-900">口徑 B：計入「所有非 IT 基礎設施（冷卻＋水處理）」額外用電</div>
+                <div class="text-slate-600 mt-0.5">以 (PUE<sub>total</sub> - 1) × E<sub>IT</sub> 計算額外用電，適合將「純氣冷系統」與各類水冷方案放在一起比較。</div>
+              </div>
+            </label>
+
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors">
+              <input type="radio" name="scope" value="C" class="mt-0.5 text-sky-600 focus:ring-sky-500">
+              <div>
+                <div class="font-bold text-slate-900">口徑 C：全設施總用電（含 IT 設備本身用電，完整 WUE<sub>source</sub>）</div>
+                <div class="text-slate-600 mt-0.5">以設施總用電（PUE<sub>total</sub> × E<sub>IT</sub>）計算發電端總水足跡，符合 The Green Grid 完整生命週期定義。</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 右側欄位：即時計算結果儀表板 (7 欄) -->
+      <div class="lg:col-span-7 space-y-5">
+
+        <!-- 頂部三大核心 KPI 卡片 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <!-- KPI 1: 現場直接 WUE -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-1.5 h-full bg-sky-500"></div>
+            <div class="text-xs font-semibold text-slate-500">現場直接水效 (WUE<sub>direct</sub>)</div>
+            <div class="mt-1.5 flex items-baseline gap-1.5">
+              <span id="res-wue-direct" class="text-2xl sm:text-3xl font-extrabold text-sky-700">1.5000</span>
+              <span class="text-xs font-medium text-slate-500">L/kWh</span>
+            </div>
+            <div class="mt-2 text-xs text-slate-600">
+              總補水量：<strong id="res-makeup-ton" class="text-slate-800">262.80 萬噸</strong>/年
+            </div>
+          </div>
+
+          <!-- KPI 2: 發電端間接 WUE -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-1.5 h-full bg-amber-500"></div>
+            <div class="text-xs font-semibold text-slate-500">發電端間接水效 (WUE<sub>indirect</sub>)</div>
+            <div class="mt-1.5 flex items-baseline gap-1.5">
+              <span id="res-wue-indirect" class="text-2xl sm:text-3xl font-extrabold text-amber-600">0.0009</span>
+              <span class="text-xs font-medium text-slate-500">L/kWh</span>
+            </div>
+            <div class="mt-2 text-xs text-slate-600">
+              間接耗水：<strong id="res-indirect-ton" class="text-slate-800">0.16 萬噸</strong>/年
+            </div>
+          </div>
+
+          <!-- KPI 3: 整體總 WUE -->
+          <div class="bg-gradient-to-br from-slate-900 to-sky-950 text-white rounded-2xl shadow-md p-4 relative overflow-hidden">
+            <div class="text-xs font-semibold text-sky-300">整體總水效 (WUE<sub>total</sub>)</div>
+            <div class="mt-1.5 flex items-baseline gap-1.5">
+              <span id="res-wue-total" class="text-2xl sm:text-3xl font-extrabold text-white">1.5009</span>
+              <span class="text-xs font-medium text-sky-200">L/kWh</span>
+            </div>
+            <div class="mt-2 text-xs text-sky-100">
+              總水足跡：<strong id="res-total-ton" class="text-emerald-300">262.96 萬噸</strong>/年
+            </div>
+          </div>
+        </div>
+
+        <!-- 視覺化結構比例條 & 詳細水量/電量拆解 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 class="font-bold text-slate-800 text-base">水足跡組成結構與工程明細</h3>
+            <button type="button" onclick="addToComparison()"
+              class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-sm transition-colors">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+              </svg>
+              加入下方對照比較表
+            </button>
+          </div>
+
+          <!-- 堆疊比例長條圖 -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs font-medium">
+              <span class="text-sky-700">現場直接耗水：<strong id="pct-direct">99.94%</strong></span>
+              <span class="text-amber-600">發電端間接耗水：<strong id="pct-indirect">0.06%</strong></span>
+            </div>
+            <div class="w-full h-4 bg-slate-100 rounded-full overflow-hidden flex">
+              <div id="bar-direct" class="bg-sky-500 h-full transition-all duration-300" style="width: 99.94%"></div>
+              <div id="bar-indirect" class="bg-amber-500 h-full transition-all duration-300" style="width: 0.06%"></div>
+            </div>
+          </div>
+
+          <!-- 詳細數據網格 -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <div class="text-[11px] text-slate-500">全年蒸發量 (E)</div>
+              <div id="detail-evap" class="text-sm font-bold text-slate-800 mt-0.5">2,102,400 m³</div>
+              <div id="detail-evap-l" class="text-[11px] text-slate-400">2.10 × 10⁹ L</div>
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <div class="text-[11px] text-slate-500">全年排污水量 (B)</div>
+              <div id="detail-blowdown" class="text-sm font-bold text-slate-800 mt-0.5">525,600 m³</div>
+              <div id="detail-blowdown-pct" class="text-[11px] text-slate-400">佔總補水 20.0%</div>
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <div class="text-[11px] text-slate-500">水處理額外耗電</div>
+              <div id="detail-treat-kwh" class="text-sm font-bold text-slate-800 mt-0.5">814,680 kWh</div>
+              <div id="detail-delta-pue" class="text-[11px] text-slate-400">ΔPUE: +0.000465</div>
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <div class="text-[11px] text-slate-500">調整後設施總 PUE</div>
+              <div id="detail-total-pue" class="text-sm font-bold text-slate-800 mt-0.5">1.200465</div>
+              <div id="detail-scope-kwh" class="text-[11px] text-slate-400">計入電量: 814.7 MWh</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CoC 邊際節水效益曲線圖 (SVG 互動視覺化) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
+            <div>
+              <h3 class="font-bold text-slate-800 text-sm">濃縮倍數 (CoC) 對現場 WUE<sub>direct</sub> 的邊際遞減曲線</h3>
+              <p class="text-xs text-slate-500">公式：WUE<sub>direct</sub> = e × [CoC / (CoC - 1)]，紅點為目前設定位置</p>
+            </div>
+            <span id="coc-insight-badge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 self-start">
+              處於高效節水區間
+            </span>
+          </div>
+
+          <div class="w-full overflow-hidden">
+            <svg id="coc-chart" viewBox="0 0 600 210" class="w-full h-auto select-none">
+              <!-- 背景格線與座標軸由 JS 動態繪製 -->
+            </svg>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- 底部：多方案對照比較表與匯出區 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="font-bold text-slate-800 text-base">多方案 WUE 試算結果對照表</h2>
+          <p class="text-xs text-slate-500">調整上方不同水源或 CoC 後點擊「加入下方對照比較表」，即可並列比較並匯出數據</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="loadAllPresetsToTable()"
+            class="px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-semibold transition-colors">
+            一鍵帶入全部 5 種預設水源比較
+          </button>
+          <button type="button" onclick="copyTableText()"
+            class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors">
+            複製表格文字
+          </button>
+          <button type="button" onclick="exportCSV()"
+            class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-colors">
+            下載 CSV 檔
+          </button>
+          <button type="button" onclick="clearComparisonTable()"
+            class="px-3 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-medium transition-colors">
+            清空
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto border border-slate-200 rounded-xl">
+        <table class="min-w-full divide-y divide-slate-200 text-xs text-left">
+          <thead class="bg-slate-50 text-slate-600 font-semibold">
+            <tr>
+              <th class="px-3.5 py-2.5">方案名稱</th>
+              <th class="px-3 py-2.5 text-center">計算口徑</th>
+              <th class="px-3 py-2.5 text-right">CoC</th>
+              <th class="px-3 py-2.5 text-right">處理能耗<br><span class="font-normal text-[10px]">(kWh/m³)</span></th>
+              <th class="px-3 py-2.5 text-right">現場總補水<br><span class="font-normal text-[10px]">(萬噸/年)</span></th>
+              <th class="px-3 py-2.5 text-right text-sky-700">WUE<sub>direct</sub><br><span class="font-normal text-[10px]">(L/kWh)</span></th>
+              <th class="px-3 py-2.5 text-right text-amber-600">WUE<sub>indirect</sub><br><span class="font-normal text-[10px]">(L/kWh)</span></th>
+              <th class="px-3 py-2.5 text-right text-slate-900">WUE<sub>total</sub><br><span class="font-normal text-[10px]">(L/kWh)</span></th>
+              <th class="px-3 py-2.5 text-center">操作</th>
+            </tr>
+          </thead>
+          <tbody id="comparison-tbody" class="divide-y divide-slate-100 bg-white">
+            <!-- 預設空白提示列 -->
+            <tr id="empty-row">
+              <td colspan="9" class="px-4 py-8 text-center text-slate-400">
+                目前尚未加入任何比較方案。請點擊上方的「加入下方對照比較表」或「一鍵帶入全部 5 種預設水源比較」。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 頁尾公式參考說明 -->
+    <footer class="bg-slate-800 text-slate-300 rounded-2xl p-5 text-xs space-y-2">
+      <div class="font-bold text-white text-sm">核心計算公式說明（研究方法論參考）</div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700">
+          <div class="font-semibold text-sky-300 mb-1">1. 現場直接水效 (WUE<sub>direct</sub>)</div>
+          <p class="text-slate-400 leading-relaxed">
+            蒸發量 E = E<sub>IT</sub> × e；排污水量 B = E / (CoC - 1)；<br>
+            總補水量 M = E + B；<br>
+            <strong>WUE<sub>direct</sub> = M / E<sub>IT</sub> = e × [CoC / (CoC - 1)]</strong>
+          </p>
+        </div>
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700">
+          <div class="font-semibold text-amber-300 mb-1">2. 發電端間接水效 (WUE<sub>indirect</sub>)</div>
+          <p class="text-slate-400 leading-relaxed">
+            水處理耗電 E<sub>treat</sub> = M(m³) × 單位處理能耗；<br>
+            • 口徑 A：W<sub>indirect</sub> = E<sub>treat</sub> × EWIF<br>
+            • 口徑 B：W<sub>indirect</sub> = [(PUE<sub>base</sub> - 1)×E<sub>IT</sub> + E<sub>treat</sub>] × EWIF<br>
+            • 口徑 C：W<sub>indirect</sub> = (PUE<sub>base</sub>×E<sub>IT</sub> + E<sub>treat</sub>) × EWIF
+          </p>
+        </div>
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700">
+          <div class="font-semibold text-emerald-300 mb-1">3. 整體總水效 (WUE<sub>total</sub>)</div>
+          <p class="text-slate-400 leading-relaxed">
+            <strong>WUE<sub>total</sub> = WUE<sub>direct</sub> + WUE<sub>indirect</sub></strong><br>
+            透過此雙重指標可評估「為節省現場用水而增加高耗能水處理（如 RO）」是否將水足跡轉移至發電廠端。
+          </p>
+        </div>
+      </div>
+    </footer>
+
+  </main>
+
+  <script>
+    // 預設水源資料庫
+    const PRESETS = {
+      tap: {
+        id: 'tap',
+        name: '自來水 (標準基準)',
+        coc: 5.0,
+        treat: 0.31
+      },
+      rain: {
+        id: 'rain',
+        name: '雨水回收',
+        coc: 10.0,
+        treat: 0.15
+      },
+      ground: {
+        id: 'ground',
+        name: '地下水',
+        coc: 3.0,
+        treat: 0.50
+      },
+      reclaimed_no_ro: {
+        id: 'reclaimed_no_ro',
+        name: '再生水 (無RO)',
+        coc: 2.5,
+        treat: 0.40
+      },
+      reclaimed_ro: {
+        id: 'reclaimed_ro',
+        name: '再生水 (高壓RO)',
+        coc: 7.0,
+        treat: 2.50
+      }
+    };
+
+    let currentPresetName = PRESETS.tap.name;
+    let comparisonList = [];
+
+    // DOM 元素快取
+    const elCocInput = document.getElementById('input-coc');
+    const elCocSlider = document.getElementById('slider-coc');
+    const elEitInput = document.getElementById('input-eit');
+    const elTreatInput = document.getElementById('input-treat');
+    const elEvapInput = document.getElementById('input-evap');
+    const elPueInput = document.getElementById('input-pue');
+    const elEwifInput = document.getElementById('input-ewif');
+
+    // 顯示 Toast 提示訊息
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-msg');
+      toastMsg.textContent = msg;
+      toast.classList.remove('hidden');
+      // 觸發重繪以執行轉場動畫
+      void toast.offsetWidth;
+      toast.classList.remove('translate-y-2', 'opacity-0');
+
+      clearTimeout(window.toastTimer);
+      window.toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => toast.classList.add('hidden'), 300);
+      }, 2600);
+    }
+
+    // 取得目前選擇的計算口徑 (A, B, C)
+    function getSelectedScope() {
+      const checked = document.querySelector('input[name="scope"]:checked');
+      return checked ? checked.value : 'A';
+    }
+
+    // 格式化數字千分位
+    function fmtNum(num, decimals = 0) {
+      return Number(num).toLocaleString('zh-TW', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+    }
+
+    // 套用預設水源
+    function applyPreset(key) {
+      const preset = PRESETS[key];
+      if (!preset) return;
+
+      elCocInput.value = preset.coc;
+      elCocSlider.value = Math.min(20, Math.max(1.5, preset.coc));
+      elTreatInput.value = preset.treat;
+      currentPresetName = preset.name;
+      document.getElementById('current-preset-label').textContent = preset.name;
+
+      // 更新按鈕高亮樣式
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.classList.remove('border-2', 'border-sky-600', 'bg-sky-50/70');
+        btn.classList.add('border', 'border-slate-200', 'bg-white');
+      });
+      const activeBtn = document.getElementById('btn-preset-' + key);
+      if (activeBtn) {
+        activeBtn.classList.remove('border', 'border-slate-200', 'bg-white');
+        activeBtn.classList.add('border-2', 'border-sky-600', 'bg-sky-50/70');
+      }
+
+      calculateAll();
+    }
+
+    // 設定 IT 負載規模 (10MW 或 200MW)
+    function setScale(mw) {
+      const kwh = mw * 1000 * 8760;
+      elEitInput.value = kwh;
+      calculateAll();
+      showToast(`已切換為 ${mw} MW 規模（${fmtNum(kwh)} kWh/年）`);
+    }
+
+    // 重設所有預設值
+    function resetDefaults() {
+      elEitInput.value = 1752000000;
+      elEvapInput.value = 1.20;
+      elPueInput.value = 1.20;
+      elEwifInput.value = 2.00;
+      document.querySelector('input[name="scope"][value="A"]').checked = true;
+      applyPreset('tap');
+      showToast('已重設為自來水預設基準參數');
+    }
+
+    // 核心計算函數
+    function computeMetrics() {
+      let coc = parseFloat(elCocInput.value);
+      if (isNaN(coc) || coc <= 1.05) coc = 1.05; // 防止除以零
+
+      let eit = parseFloat(elEitInput.value);
+      if (isNaN(eit) || eit <= 0) eit = 1;
+
+      let treatEnergy = parseFloat(elTreatInput.value);
+      if (isNaN(treatEnergy) || treatEnergy < 0) treatEnergy = 0;
+
+      let evapRate = parseFloat(elEvapInput.value);
+      if (isNaN(evapRate) || evapRate < 0) evapRate = 0;
+
+      let basePue = parseFloat(elPueInput.value);
+      if (isNaN(basePue) || basePue < 1) basePue = 1;
+
+      let ewif = parseFloat(elEwifInput.value);
+      if (isNaN(ewif) || ewif < 0) ewif = 0;
+
+      const scope = getSelectedScope();
+
+      // 1. 現場直接用水計算 (單位：公升 L)
+      const evapLiters = eit * evapRate;
+      const blowdownLiters = evapLiters / (coc - 1);
+      const makeupLiters = evapLiters + blowdownLiters;
+      const makeupM3 = makeupLiters / 1000;
+      const wueDirect = makeupLiters / eit;
+
+      // 2. 水處理耗電與 PUE 增量
+      const treatKwh = makeupM3 * treatEnergy;
+      const deltaPue = treatKwh / eit;
+      const totalPue = basePue + deltaPue;
+
+      // 3. 依據口徑計算電廠端間接耗水
+      let indirectKwh = 0;
+      if (scope === 'A') {
+        // 僅計水處理額外用電
+        indirectKwh = treatKwh;
+      } else if (scope === 'B') {
+        // 計入所有非 IT 基礎設施用電 (基礎冷卻 + 水處理)
+        indirectKwh = ((basePue - 1) * eit) + treatKwh;
+      } else {
+        // 口徑 C：全設施總用電
+        indirectKwh = (basePue * eit) + treatKwh;
+      }
+
+      const indirectLiters = indirectKwh * ewif;
+      const wueIndirect = indirectLiters / eit;
+
+      // 4. 整體總 WUE 與總水足跡
+      const wueTotal = wueDirect + wueIndirect;
+      const totalLiters = makeupLiters + indirectLiters;
+
+      return {
+        coc,
+        eit,
+        mw: eit / (8760 * 1000),
+        treatEnergy,
+        evapRate,
+        basePue,
+        ewif,
+        scope,
+        evapLiters,
+        blowdownLiters,
+        makeupLiters,
+        makeupM3,
+        wueDirect,
+        treatKwh,
+        deltaPue,
+        totalPue,
+        indirectKwh,
+        indirectLiters,
+        wueIndirect,
+        wueTotal,
+        totalLiters
+      };
+    }
+
+    // 更新畫面顯示與圖表
+    function calculateAll() {
+      const m = computeMetrics();
+
+      // 更新等效 MW 顯示
+      document.getElementById('display-mw').textContent = `${m.mw.toFixed(2)} MW`;
+
+      // 更新三大 KPI 卡片
+      document.getElementById('res-wue-direct').textContent = m.wueDirect.toFixed(4);
+      document.getElementById('res-makeup-ton').textContent = `${fmtNum(m.makeupM3 / 10000, 2)} 萬噸`;
+
+      document.getElementById('res-wue-indirect').textContent = m.wueIndirect.toFixed(4);
+      document.getElementById('res-indirect-ton').textContent = `${fmtNum((m.indirectLiters / 1000) / 10000, 2)} 萬噸`;
+
+      document.getElementById('res-wue-total').textContent = m.wueTotal.toFixed(4);
+      document.getElementById('res-total-ton').textContent = `${fmtNum((m.totalLiters / 1000) / 10000, 2)} 萬噸`;
+
+      // 更新堆疊比例條
+      const directPct = m.wueTotal > 0 ? (m.wueDirect / m.wueTotal) * 100 : 100;
+      const indirectPct = 100 - directPct;
+      document.getElementById('pct-direct').textContent = `${directPct.toFixed(2)}%`;
+      document.getElementById('pct-indirect').textContent = `${indirectPct.toFixed(2)}%`;
+      document.getElementById('bar-direct').style.width = `${directPct}%`;
+      document.getElementById('bar-indirect').style.width = `${indirectPct}%`;
+
+      // 更新工程明細數據
+      document.getElementById('detail-evap').textContent = `${fmtNum(m.evapLiters / 1000, 0)} m³`;
+      document.getElementById('detail-evap-l').textContent = `${(m.evapLiters / 1e9).toFixed(2)} × 10⁹ L`;
+
+      const blowdownShare = m.makeupLiters > 0 ? (m.blowdownLiters / m.makeupLiters) * 100 : 0;
+      document.getElementById('detail-blowdown').textContent = `${fmtNum(m.blowdownLiters / 1000, 0)} m³`;
+      document.getElementById('detail-blowdown-pct').textContent = `佔總補水 ${blowdownShare.toFixed(1)}%`;
+
+      document.getElementById('detail-treat-kwh').textContent = `${fmtNum(m.treatKwh, 0)} kWh`;
+      document.getElementById('detail-delta-pue').textContent = `ΔPUE: +${m.deltaPue.toFixed(6)}`;
+
+      document.getElementById('detail-total-pue').textContent = m.totalPue.toFixed(6);
+      document.getElementById('detail-scope-kwh').textContent = `計入電量: ${fmtNum(m.indirectKwh / 1000, 1)} MWh`;
+
+      // 更新 CoC 狀態徽章
+      const badge = document.getElementById('coc-insight-badge');
+      if (m.coc < 3.5) {
+        badge.textContent = '排污比例偏高（建議提升水質）';
+        badge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 self-start';
+      } else if (m.coc <= 7.5) {
+        badge.textContent = '處於標準高效節水區間';
+        badge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 self-start';
+      } else {
+        badge.textContent = '超高濃縮區間（邊際節水效益趨緩）';
+        badge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200 self-start';
+      }
+
+      // 繪製 CoC 曲線圖
+      drawCocChart(m.coc, m.evapRate, m.wueDirect);
+    }
+
+    // 繪製 SVG CoC 邊際遞減曲線圖
+    function drawCocChart(currentCoc, evapRate, currentWueDirect) {
+      const svg = document.getElementById('coc-chart');
+      const width = 600;
+      const height = 210;
+      const padL = 52;
+      const padR = 25;
+      const padT = 20;
+      const padB = 34;
+      const plotW = width - padL - padR;
+      const plotH = height - padT - padB;
+
+      const minX = 1.5;
+      const maxX = 15.0;
+      const minY = evapRate * 0.9;
+      const maxY = evapRate * 3.1; // 在 CoC=1.5 時為 3 * evapRate
+
+      const scaleX = (x) => padL + ((Math.min(maxX, Math.max(minX, x)) - minX) / (maxX - minX)) * plotW;
+      const scaleY = (y) => padT + plotH - ((Math.min(maxY, Math.max(minY, y)) - minY) / (maxY - minY)) * plotH;
+
+      let html = '';
+
+      // 水平網格線與 Y 軸刻度
+      const ySteps = 4;
+      for (let i = 0; i <= ySteps; i++) {
+        const valY = minY + ((maxY - minY) / ySteps) * i;
+        const py = scaleY(valY);
+        html += `<line x1="${padL}" y1="${py}" x2="${width - padR}" y2="${py}" stroke="#e2e8f0" stroke-dasharray="3,3" />`;
+        html += `<text x="${padL - 8}" y="${py + 4}" text-anchor="end" font-size="10" fill="#64748b">${valY.toFixed(2)}</text>`;
+      }
+
+      // 垂直網格線與 X 軸刻度 (CoC)
+      const xTicks = [1.5, 3, 5, 7, 10, 12, 15];
+      xTicks.forEach(valX => {
+        const px = scaleX(valX);
+        html += `<line x1="${px}" y1="${padT}" x2="${px}" y2="${height - padB}" stroke="#f1f5f9" />`;
+        html += `<text x="${px}" y="${height - padB + 16}" text-anchor="middle" font-size="10" fill="#64748b">${valX}x</text>`;
+      });
+
+      // 軸線標題
+      html += `<text x="${padL + plotW / 2}" y="${height - 4}" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">濃縮倍數 CoC (倍)</text>`;
+      html += `<text x="14" y="${padT + plotH / 2}" text-anchor="middle" font-size="11" font-weight="600" fill="#475569" transform="rotate(-90 14 ${padT + plotH / 2})">WUE direct (L/kWh)</text>`;
+
+      // 繪製蒸發底線 (CoC -> 無窮大漸近線)
+      const asymY = scaleY(evapRate);
+      html += `<line x1="${padL}" y1="${asymY}" x2="${width - padR}" y2="${asymY}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="5,4" />`;
+      html += `<text x="${width - padR - 4}" y="${asymY - 5}" text-anchor="end" font-size="10" fill="#64748b">純蒸發物理下限 (${evapRate.toFixed(2)} L/kWh)</text>`;
+
+      // 生成曲線路徑點
+      let pathD = '';
+      let areaD = '';
+      const steps = 80;
+      for (let i = 0; i <= steps; i++) {
+        const xVal = minX + ((maxX - minX) / steps) * i;
+        const yVal = evapRate * (xVal / (xVal - 1));
+        const px = scaleX(xVal);
+        const py = scaleY(yVal);
+        if (i === 0) {
+          pathD += `M ${px} ${py}`;
+          areaD += `M ${px} ${height - padB} L ${px} ${py}`;
+        } else {
+          pathD += ` L ${px} ${py}`;
+          areaD += ` L ${px} ${py}`;
+        }
+        if (i === steps) {
+          areaD += ` L ${px} ${height - padB} Z`;
+        }
+      }
+
+      // 漸層填充與曲線
+      html += `
+        <defs>
+          <linearGradient id="wueGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#0284c7" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#0284c7" stop-opacity="0.01"/>
+          </linearGradient>
+        </defs>
+        <path d="${areaD}" fill="url(#wueGrad)" />
+        <path d="${pathD}" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" />
+      `;
+
+      // 標示目前使用者的 CoC 位置
+      const clampedCoc = Math.min(maxX, Math.max(minX, currentCoc));
+      const curX = scaleX(clampedCoc);
+      const curY = scaleY(currentWueDirect);
+
+      // 輔助虛線
+      html += `<line x1="${curX}" y1="${curY}" x2="${curX}" y2="${height - padB}" stroke="#e11d48" stroke-width="1.2" stroke-dasharray="3,3" />`;
+      html += `<line x1="${padL}" y1="${curY}" x2="${curX}" y2="${curY}" stroke="#e11d48" stroke-width="1.2" stroke-dasharray="3,3" />`;
+
+      // 紅點標記
+      html += `<circle cx="${curX}" cy="${curY}" r="6" fill="#e11d48" stroke="#ffffff" stroke-width="2" />`;
+
+      // 標籤文字框位置防超出邊界調整
+      const labelAnchor = clampedCoc > 11.5 ? 'end' : 'start';
+      const labelOffsetX = clampedCoc > 11.5 ? -10 : 10;
+      const labelOffsetY = clampedCoc < 2.2 ? 14 : -10;
+
+      html += `
+        <text x="${curX + labelOffsetX}" y="${curY + labelOffsetY}" text-anchor="${labelAnchor}" font-size="11" font-weight="700" fill="#be123c">
+          目前: CoC=${currentCoc.toFixed(1)} (${currentWueDirect.toFixed(2)} L/kWh)
+        </text>
+      `;
+
+      svg.innerHTML = html;
+    }
+
+    // 加入對照比較表
+    function addToComparison(customName = null) {
+      const m = computeMetrics();
+      const label = customName || `${currentPresetName} (CoC=${m.coc.toFixed(1)})`;
+
+      comparisonList.push({
+        id: Date.now() + Math.random(),
+        name: label,
+        scope: `口徑 ${m.scope}`,
+        coc: m.coc,
+        treatEnergy: m.treatEnergy,
+        makeupWanTon: m.makeupM3 / 10000,
+        wueDirect: m.wueDirect,
+        wueIndirect: m.wueIndirect,
+        wueTotal: m.wueTotal
+      });
+
+      renderComparisonTable();
+      if (!customName) {
+        showToast(`已將「${label}」加入比較表`);
+      }
+    }
+
+    // 一鍵帶入全部 5 種預設水源比較
+    function loadAllPresetsToTable() {
+      const keys = ['rain', 'tap', 'ground', 'reclaimed_no_ro', 'reclaimed_ro'];
+      keys.forEach(k => {
+        applyPreset(k);
+        addToComparison(PRESETS[k].name);
+      });
+      // 恢復回預設自來水
+      applyPreset('tap');
+      showToast('已將 5 種標準水源試算結果全部加入比較表！');
+    }
+
+    // 渲染對照比較表
+    function renderComparisonTable() {
+      const tbody = document.getElementById('comparison-tbody');
+      if (comparisonList.length === 0) {
+        tbody.innerHTML = `
+          <tr id="empty-row">
+            <td colspan="9" class="px-4 py-8 text-center text-slate-400">
+              目前尚未加入任何比較方案。請點擊上方的「加入下方對照比較表」或「一鍵帶入全部 5 種預設水源比較」。
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = comparisonList.map((item, idx) => `
+        <tr class="hover:bg-slate-50 transition-colors">
+          <td class="px-3.5 py-2.5 font-semibold text-slate-800">${item.name}</td>
+          <td class="px-3 py-2.5 text-center">
+            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium text-[11px]">${item.scope}</span>
+          </td>
+          <td class="px-3 py-2.5 text-right font-medium text-slate-700">${item.coc.toFixed(1)}</td>
+          <td class="px-3 py-2.5 text-right text-slate-600">${item.treatEnergy.toFixed(2)}</td>
+          <td class="px-3 py-2.5 text-right text-slate-700">${fmtNum(item.makeupWanTon, 2)}</td>
+          <td class="px-3 py-2.5 text-right font-bold text-sky-700">${item.wueDirect.toFixed(4)}</td>
+          <td class="px-3 py-2.5 text-right font-bold text-amber-600">${item.wueIndirect.toFixed(4)}</td>
+          <td class="px-3 py-2.5 text-right font-extrabold text-slate-900">${item.wueTotal.toFixed(4)}</td>
+          <td class="px-3 py-2.5 text-center">
+            <button type="button" onclick="removeComparisonItem(${idx})" class="text-slate-400 hover:text-rose-600 p-1" title="刪除此列">
+              ✕
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function removeComparisonItem(index) {
+      comparisonList.splice(index, 1);
+      renderComparisonTable();
+    }
+
+    function clearComparisonTable() {
+      comparisonList = [];
+      renderComparisonTable();
+      showToast('已清空比較表');
+    }
+
+    // 複製表格純文字 (使用 document.execCommand 相容 iframe 環境)
+    function copyTableText() {
+      if (comparisonList.length === 0) {
+        showToast('比較表目前為空，請先加入方案');
+        return;
+      }
+      const headers = ['方案名稱', '計算口徑', 'CoC', '處理能耗(kWh/m3)', '現場總補水(萬噸)', 'WUE_direct(L/kWh)', 'WUE_indirect(L/kWh)', 'WUE_total(L/kWh)'];
+      const rows = comparisonList.map(r => [
+        r.name, r.scope, r.coc.toFixed(1), r.treatEnergy.toFixed(2),
+        r.makeupWanTon.toFixed(2), r.wueDirect.toFixed(4), r.wueIndirect.toFixed(4), r.wueTotal.toFixed(4)
+      ].join('\t'));
+
+      const textToCopy = [headers.join('\t'), ...rows].join('\n');
+      const textarea = document.createElement('textarea');
+      textarea.value = textToCopy;
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('已複製表格數據！可直接貼入 Excel 或 Word 報告');
+      } catch (err) {
+        showToast('複製失敗，請改用下載 CSV 功能');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // 匯出 CSV 檔案 (含 UTF-8 BOM 避免 Excel 亂碼)
+    function exportCSV() {
+      if (comparisonList.length === 0) {
+        showToast('比較表目前為空，請先加入方案');
+        return;
+      }
+      const headers = ['方案名稱', '計算口徑', '濃縮倍數(CoC)', '單位處理能耗(kWh/m3)', '現場總補水量(萬噸/年)', '現場直接WUE_direct(L/kWh)', '發電端間接WUE_indirect(L/kWh)', '整體總WUE_total(L/kWh)'];
+      const rows = comparisonList.map(r => [
+        `"${r.name}"`, `"${r.scope}"`, r.coc.toFixed(2), r.treatEnergy.toFixed(2),
+        r.makeupWanTon.toFixed(2), r.wueDirect.toFixed(5), r.wueIndirect.toFixed(5), r.wueTotal.toFixed(5)
+      ].join(','));
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `AIDC_WUE_比較分析_${new Date().toISOString().slice(0,10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('已下載 CSV 檔案');
+    }
+
+    // 綁定輸入事件監聽
+    elCocSlider.addEventListener('input', () => {
+      elCocInput.value = elCocSlider.value;
+      currentPresetName = '自訂參數方案';
+      document.getElementById('current-preset-label').textContent = currentPresetName;
+      calculateAll();
+    });
+
+    elCocInput.addEventListener('input', () => {
+      const val = parseFloat(elCocInput.value);
+      if (!isNaN(val)) {
+        elCocSlider.value = Math.min(20, Math.max(1.5, val));
+      }
+      currentPresetName = '自訂參數方案';
+      document.getElementById('current-preset-label').textContent = currentPresetName;
+      calculateAll();
+    });
+
+    [elEitInput, elTreatInput, elEvapInput, elPueInput, elEwifInput].forEach(el => {
+      el.addEventListener('input', () => {
+        if (el === elTreatInput) {
+          currentPresetName = '自訂參數方案';
+          document.getElementById('current-preset-label').textContent = currentPresetName;
+        }
+        calculateAll();
+      });
+    });
+
+    document.querySelectorAll('input[name="scope"]').forEach(radio => {
+      radio.addEventListener('change', calculateAll);
+    });
+
+    // 頁面載入後初始化計算
+    window.addEventListener('DOMContentLoaded', () => {
+      calculateAll();
+    });
+  </script>
+</body>
+</html>
